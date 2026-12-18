@@ -39,7 +39,7 @@ function render(fresh){
   const x=Gamify.xpInfo(),sk=R.streaks(),G=goalsInfo(),H=Hub.getStore();
   const a7=R.agg(Array.from({length:7},(_,i)=>addDays(t,-i)).filter(d=>d>=R.start()));
   const fToday=(H.focus.log[t]||{minutes:0}).minutes;
-  const items=R.itemsOf(t).slice().sort((a,b)=>(a.done?1:0)-(b.done?1:0)||(a.time||'99:99').localeCompare(b.time||'99:99'));
+  const items=R.sortedItems(t);
   const shown=items.slice(0,8);
   const mood=H.mood[t];
   const ins=Gamify.insight();

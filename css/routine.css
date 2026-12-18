@@ -137,3 +137,14 @@
 #view-routine .kpi:nth-child(1){background:linear-gradient(165deg,color-mix(in srgb,#ff5a36 14%,var(--card)),var(--card) 70%)}
 #view-routine .kpi:nth-child(2){background:linear-gradient(165deg,color-mix(in srgb,#10b981 14%,var(--card)),var(--card) 70%)}
 #view-routine .emo{background:color-mix(in srgb,var(--acc) 12%,var(--pip))}
+
+/* ----- ordre des tâches ----- */
+#view-routine .sortbar{display:flex;align-items:center;gap:10px;margin:0 2px 8px}
+#view-routine .x.txt{width:auto;height:auto;border-radius:8px;padding:4px 8px;font-size:.75rem;font-weight:700;text-decoration:underline}
+#view-routine .grip{flex:none;width:34px;height:40px;margin-left:-6px;border-radius:10px;color:var(--mute);font-size:1.25rem;line-height:1;display:grid;place-items:center;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#view-routine .grip:hover,#view-routine .grip:focus-visible{background:var(--pip);color:var(--ink);outline:none}
+#view-routine .item.drag{background:color-mix(in srgb,var(--acc) 10%,var(--card));box-shadow:0 8px 22px -8px rgba(0,0,0,.35);border-radius:14px;position:relative;z-index:2}
+#view-routine .item.drag .grip{cursor:grabbing}
+#view-routine .card.sorting .item.done{opacity:.55}
+#view-routine .item{transition:opacity .2s}
+#view-routine .gsp{flex:none;width:28px;margin-left:-6px}

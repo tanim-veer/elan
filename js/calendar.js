@@ -38,7 +38,7 @@ function render(fresh){
 
   // détail du jour sélectionné
   let items=[];
-  if(sel>=R.start()){R.ensureDay(sel);items=R.itemsOf(sel).slice().sort((a,b)=>(a.done?1:0)-(b.done?1:0)||(a.time||'99:99').localeCompare(b.time||'99:99'))}
+  if(sel>=R.start()){R.ensureDay(sel);items=R.sortedItems(sel)}
   const st=sel>=R.start()?R.stat(sel):null;
   const dsel=parse(sel),dls=dl[sel]||[];
 

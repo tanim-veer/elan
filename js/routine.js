@@ -35,7 +35,19 @@ function load(){
 let S = load();
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast("Stockage plein ou bloqué"); } Hub.changed(); }
 const habitById = id => S.habits.find(h => h.id === id);
-const sortItems = items => items.slice().sort((a,b) => (a.x?1:0)-(b.x?1:0) || (a.time||"99:99").localeCompare(b.time||"99:99"));
+/* Ordre : les tâches faites descendent en bas. L'ordre perso est stocké dans item.o (par jour) et habit.o (commun à tous les jours).
+   Sans ordre perso, on garde l'ancien tri (habitudes par heure, puis tâches ponctuelles). */
+const hCmp = (a,b) => (a.o ?? 1e9)-(b.o ?? 1e9) || (a.time||"99:99").localeCompare(b.time||"99:99") || a.name.localeCompare(b.name);
+const sortedHabits = () => S.habits.slice().sort(hCmp);
+const rankMap = () => new Map(sortedHabits().map((h,i) => [h.id,i]));
+const baseCmp = (a,b) => {
+  const ao = a.o != null, bo = b.o != null;
+  if (ao !== bo) return ao ? -1 : 1;
+  if (ao) return a.o - b.o;
+  return (a.x?1:0)-(b.x?1:0) || (a.time||"99:99").localeCompare(b.time||"99:99");
+};
+const sortItems = items => items.slice().sort((a,b) => (a.done?1:0)-(b.done?1:0) || baseCmp(a,b));
+const nextO = day => Math.max(-1, ...day.items.map(i => i.o ?? -1)) + 1;
 
 /* Un jour = liste figée d'items {id,hid,name,em,time,done,x}. Créé depuis la routine, puis modifiable. */
 function ensureDay(date){
@@ -47,10 +59,10 @@ function syncDay(date, force){
   const day = S.days[date]; if (!day) return;
   const today = todayStr();
   if (!force && date < today) return;
-  const dw = dowOf(date);
+  const dw = dowOf(date), rk = rankMap();
   if (date >= today || !day.init){
     for (const h of S.habits) if (h.days.includes(dw) && !day.items.some(i => i.hid === h.id))
-      day.items.push({ id:uid(), hid:h.id, name:h.name, em:h.em, time:h.time||"", done:false });
+      day.items.push({ id:uid(), hid:h.id, name:h.name, em:h.em, time:h.time||"", done:false, o: day.ord ? nextO(day) : rk.get(h.id) });
   }
   day.init = true;
   day.items = day.items.filter(i => {
@@ -58,6 +70,7 @@ function syncDay(date, force){
     const h = habitById(i.hid);
     if (!h || !h.days.includes(dw)) return i.done;
     i.name = h.name; i.em = h.em; i.time = h.time||"";
+    if (!day.ord) i.o = rk.get(h.id);
     return true;
   });
 }
@@ -84,7 +97,7 @@ const agg = dates => {
 const col = p => p==null ? "var(--pip)" : p >= S.goal ? "var(--ok)" : p >= 50 ? "var(--warn)" : "var(--bad)";
 
 /* ============ UI state ============ */
-let view = "today", cur = todayStr(), weekAnchor = mondayOf(todayStr()), weekMode = "grid", range = "days", rDay = dowOf(todayStr()), selBar = null;
+let view = "today", cur = todayStr(), weekAnchor = mondayOf(todayStr()), weekMode = "grid", range = "days", rDay = dowOf(todayStr()), selBar = null, reorder = false, focusId = null;
 
 function toast(t){ Hub.toast(t); }
 function confetti(){ Hub.confetti(); }
@@ -103,12 +116,14 @@ function render(keepScroll){
   $("#r-app").innerHTML = ({today:vToday, week:vWeek, stats:vStats, routine:vRoutine})[view]();
   $("#r-fab").style.display = (view==="today"||view==="week") ? "grid" : "none";
   if (keepScroll) scrollTo(0,y);
+  if (focusId){ const g = root.querySelector(`.item[data-id="${focusId}"] .grip`); if (g) g.focus(); focusId = null; }
 }
 
 function vToday(){
   const t = todayStr(), day = ensureDay(cur), st = stat(cur);
   const isToday = cur === t, isFuture = cur > t;
-  const items = sortItems(day.items);
+  const items = sortItems(day.items), undone = items.filter(i => !i.done).length;
+  if (undone < 2 && reorder) reorder = false;
   const left = day.items.length - (st ? st.done : 0);
   let msg;
   if (!st) msg = ["Journée libre","Appuie sur + pour ajouter une tâche."];
@@ -132,29 +147,31 @@ function vToday(){
     <div class="msg">${msg[0]}</div><div class="sub">${msg[1]}</div>
     <div class="track"><i style="width:${st?st.pct:0}%"></i></div>
   </div>
-  <div class="card">
+  ${undone>1||reorder ? `<div class="sortbar">${reorder?`<span class="mute small">Glisse ⠿ pour changer l'ordre</span><button class="x txt" data-act="resetorder">Ordre par défaut</button>`:""}<span class="sp"></span><button class="pill" data-act="reorder">${reorder?"✓ Terminé":"↕ Ordre"}</button></div>` : ""}
+  <div class="card ${reorder?"sorting":""}">
     ${items.length ? items.map(i => `
-      <div class="item ${i.done?"done":""}" data-act="toggle" data-id="${i.id}">
+      <div class="item ${i.done?"done":""}" ${reorder?"":'data-act="toggle"'} data-id="${i.id}">
+        ${reorder?(i.done?'<span class="gsp"></span>':`<button class="grip" aria-label="Déplacer ${esc(i.name)}">⠿</button>`):""}
         <div class="box">${i.done?"✓":""}</div>
         <div class="emo">${esc(i.em||"•")}</div>
         <div class="nm">${esc(i.name)}${i.x?'<span class="badge">ponctuel</span>':""}</div>
         ${i.time?`<span class="tm">${i.time}</span>`:""}
-        ${i.x?`${!i.done&&cur>=t?`<button class="x" data-act="push" data-id="${i.id}" title="Reporter à demain" aria-label="Reporter à demain">⤳</button>`:""}<button class="x" data-act="delx" data-id="${i.id}" aria-label="Supprimer">✕</button>`:""}
+        ${i.x&&!reorder?`${!i.done&&cur>=t?`<button class="x" data-act="push" data-id="${i.id}" title="Reporter à demain" aria-label="Reporter à demain">⤳</button>`:""}<button class="x" data-act="delx" data-id="${i.id}" aria-label="Supprimer">✕</button>`:""}
       </div>`).join("") : `<div class="empty"><b>Rien de prévu 🌤️</b>Ajoute une tâche avec le bouton +</div>`}
   </div>`;
 }
 
 function weekRows(dates){
-  const map = new Map();
+  const map = new Map(), rk = rankMap();
   dates.forEach((d,idx) => {
     if (d < S.start) return;
     for (const i of ensureDay(d).items){
       const k = i.hid || ("x:"+i.name.toLowerCase());
-      if (!map.has(k)) map.set(k, { name:i.name, em:i.em||"•", x:!i.hid, time:i.time||"", cells:Array(7).fill(null) });
+      if (!map.has(k)) map.set(k, { name:i.name, em:i.em||"•", x:!i.hid, time:i.time||"", rank: i.hid ? rk.get(i.hid) : undefined, cells:Array(7).fill(null) });
       const r = map.get(k); r.cells[idx] = { it:i, d }; if (i.time && !r.time) r.time = i.time;
     }
   });
-  return [...map.values()].sort((a,b) => (a.x?1:0)-(b.x?1:0) || (a.time||"99").localeCompare(b.time||"99") || a.name.localeCompare(b.name));
+  return [...map.values()].sort((a,b) => (a.x?1:0)-(b.x?1:0) || (a.rank ?? 1e9)-(b.rank ?? 1e9) || (a.time||"99").localeCompare(b.time||"99") || a.name.localeCompare(b.name));
 }
 function vWeek(){
   const t = todayStr(), all = Array.from({length:7}, (_,i) => addDays(weekAnchor,i));
@@ -273,14 +290,14 @@ function vStats(){
 }
 
 function vRoutine(){
-  const list = S.habits.filter(h => h.days.includes(rDay)).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
+  const list = S.habits.filter(h => h.days.includes(rDay)).sort(hCmp);
   return `
   <div class="head"><div class="d"><small>Habitudes fixes</small><h1>Ma routine<span>.</span></h1></div></div>
   <p class="mute small" style="margin:-6px 4px 12px">Les changements s'appliquent à aujourd'hui et aux jours à venir. L'historique reste intact.</p>
   <div class="chips">${DN.map((n,i)=>{ const c = S.habits.filter(h=>h.days.includes(i)).length; return `<button class="chip ${i===rDay?"on":""}" data-act="rday" data-i="${i}">${n}${c?`<s>${c}</s>`:""}</button>`; }).join("")}</div>
-  <h2>${DL[rDay]}</h2>
+  <h2>${DL[rDay]}${list.length>1?` <span class="mute" style="text-transform:none;letter-spacing:0;font-weight:500">· glisse ⠿ pour changer l'ordre</span>`:""}</h2>
   <div class="card">
-    ${list.length ? list.map(h=>`<div class="item" data-act="edit" data-id="${h.id}"><div class="emo">${esc(h.em||"•")}</div><div class="nm">${esc(h.name)}</div>${h.time?`<span class="tm">${h.time}</span>`:""}<span class="mute">✎</span></div>`).join("") : `<div class="empty"><b>Rien pour ${DL[rDay].toLowerCase()}</b>Ajoute ta première habitude.</div>`}
+    ${list.length ? list.map(h=>`<div class="item" data-act="edit" data-id="${h.id}">${list.length>1?`<button class="grip" aria-label="Déplacer ${esc(h.name)}">⠿</button>`:""}<div class="emo">${esc(h.em||"•")}</div><div class="nm">${esc(h.name)}</div>${h.time?`<span class="tm">${h.time}</span>`:""}<span class="mute">✎</span></div>`).join("") : `<div class="empty"><b>Rien pour ${DL[rDay].toLowerCase()}</b>Ajoute ta première habitude.</div>`}
   </div>
   <div class="acts"><button class="btn acc" data-act="addrec">＋ Ajouter une habitude</button>${list.length?`<button class="btn sec" data-act="copyday">Copier vers…</button>`:""}</div>
   <h2>Réglages</h2>
@@ -293,8 +310,86 @@ function vRoutine(){
     <p class="mute small">Données stockées sur cet appareil. Exporte pour sauvegarder ou transférer PC ⇄ téléphone.</p>
     <button class="btn del" style="width:100%" data-act="reset">Tout réinitialiser</button>
   </div>
-  <input type="file" id="file" accept="application/json" hidden>`;
+`;
 }
+
+/* ============ réordonner ============ */
+/* Remplace l'ordre d'un sous-ensemble d'habitudes (hids) en gardant les autres à leur place. */
+function reorderHabits(hids){
+  const G = sortedHabits(), set = new Set(hids), slots = [];
+  G.forEach((h,i) => { if (set.has(h.id)) slots.push(i); });
+  const byId = new Map(G.map(h => [h.id,h])), list = hids.map(id => byId.get(id)).filter(Boolean);
+  if (list.length !== slots.length) return;
+  slots.forEach((s,k) => { G[s] = list[k]; });
+  G.forEach((h,i) => { h.o = i; });
+}
+/* Aligne les jours déjà ordonnés à la main (aujourd'hui et à venir) sur le nouvel ordre des habitudes. */
+function realignDays(){
+  const t = todayStr(), rk = rankMap();
+  for (const [d,day] of Object.entries(S.days)){
+    if (d < t || !day.ord) continue;
+    const F = day.items.slice().sort(baseCmp), slots = [];
+    F.forEach((it,i) => { if (it.hid) slots.push(i); });
+    const hs = F.filter(i => i.hid).sort((a,b) => (rk.get(a.hid) ?? 1e9) - (rk.get(b.hid) ?? 1e9));
+    slots.forEach((s,k) => { F[s] = hs[k]; });
+    F.forEach((it,i) => { it.o = i; });
+  }
+}
+function applyDayOrder(ids){
+  const day = S.days[cur]; if (!day) return;
+  const F0 = day.items.slice().sort(baseCmp), slots = [];
+  F0.forEach((it,i) => { if (!it.done) slots.push(i); });
+  const byId = new Map(day.items.map(i => [i.id,i])), nu = ids.map(id => byId.get(id)).filter(it => it && !it.done);
+  if (nu.length !== slots.length) return render(true);
+  const F = F0.slice(); slots.forEach((s,k) => { F[s] = nu[k]; });
+  F.forEach((it,i) => { it.o = i; }); day.ord = true;
+  reorderHabits(F.filter(i => i.hid).map(i => i.hid));
+  realignDays(); syncFuture(); save(); render(true);
+}
+function applyHabitOrder(ids){ reorderHabits(ids); realignDays(); syncFuture(); save(); render(true); }
+function resetOrder(){
+  const t = todayStr();
+  S.habits.forEach(h => { delete h.o; });
+  for (const [d,day] of Object.entries(S.days)) if (d >= t){ delete day.ord; day.items.forEach(i => { if (!i.hid) delete i.o; }); }
+  syncFuture(); save(); render(true); toast("Ordre par défaut rétabli");
+}
+const grips = list => [...list.children].filter(c => c.classList && c.classList.contains("item") && c.querySelector(".grip"));
+const commitOrder = list => {
+  const ids = grips(list).map(r => r.dataset.id);
+  if (view === "today") applyDayOrder(ids); else applyHabitOrder(ids);
+};
+root.addEventListener("pointerdown", e => {
+  const g = e.target.closest(".grip"); if (!g || (e.pointerType === "mouse" && e.button !== 0)) return;
+  e.preventDefault();
+  const row = g.closest(".item"), list = row.parentElement;
+  try { g.setPointerCapture(e.pointerId); } catch(_){}
+  row.classList.add("drag");
+  const move = ev => {
+    const y = ev.clientY;
+    for (const r of grips(list)){
+      if (r === row) continue;
+      const b = r.getBoundingClientRect();
+      if (y < b.top || y > b.bottom) continue;
+      const before = !!(r.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (before && y < b.top + b.height/2) list.insertBefore(row, r);
+      else if (!before && y > b.top + b.height/2) r.after(row);
+      break;
+    }
+  };
+  const end = () => {
+    g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", end); g.removeEventListener("pointercancel", end);
+    row.classList.remove("drag"); commitOrder(list);
+  };
+  g.addEventListener("pointermove", move); g.addEventListener("pointerup", end); g.addEventListener("pointercancel", end);
+});
+root.addEventListener("keydown", e => {
+  const g = e.target.closest && e.target.closest(".grip"); if (!g || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault();
+  const row = g.closest(".item"), list = row.parentElement, rows = grips(list), i = rows.indexOf(row), j = i + (e.key === "ArrowUp" ? -1 : 1);
+  if (j < 0 || j >= rows.length) return;
+  if (j < i) list.insertBefore(row, rows[j]); else rows[j].after(row);
+  focusId = row.dataset.id; commitOrder(list);
+});
 
 /* ============ modals ============ */
 function openSheet(html){
@@ -344,7 +439,7 @@ function taskSheet(opt = {}){
     if (mode === "once"){
       const d = $("#td").value || base;
       if (d < S.start) return toast("Date trop ancienne");
-      ensureDay(d).items.push({ id:uid(), hid:null, name, em, time, done:false, x:true });
+      const dd = ensureDay(d); dd.items.push({ id:uid(), hid:null, name, em, time, done:false, x:true, ...(dd.ord ? { o: nextO(dd) } : {}) });
       if (view === "today") cur = d;
     } else {
       const ds = [...o.querySelectorAll("#dchips .chip.sel")].map(b => +b.dataset.d);
@@ -375,7 +470,8 @@ function copySheet(){
 
 /* ============ events ============ */
 root.addEventListener("click", e => {
-  const nav = e.target.closest("[data-nav]"); if (nav){ view = nav.dataset.nav; selBar = null; render(); scrollTo(0,0); return; }
+  const nav = e.target.closest("[data-nav]"); if (nav){ view = nav.dataset.nav; selBar = null; reorder = false; render(); scrollTo(0,0); return; }
+  if (e.target.closest(".grip")) return;
   const el = e.target.closest("[data-act]"); if (!el) return;
   const a = el.dataset.act, t = todayStr();
   if (a === "toggle"){
@@ -384,13 +480,15 @@ root.addEventListener("click", e => {
   } else if (a === "cell") toggleItem(el.dataset.d, el.dataset.id);
   else if (a === "delx"){ const d = S.days[cur]; d.items = d.items.filter(i => i.id !== el.dataset.id); save(); render(true); }
   else if (a === "push"){ const it = S.days[cur].items.find(i => i.id === el.dataset.id); S.days[cur].items = S.days[cur].items.filter(i => i !== it);
-    ensureDay(addDays(cur,1)).items.push({ ...it, id:uid(), done:false }); save(); render(true); toast("Reportée à demain"); }
-  else if (a === "day"){ const n = addDays(cur, +el.dataset.n); if (n >= S.start){ cur = n; render(); } }
-  else if (a === "gototoday"){ cur = t; render(); }
+    const nd = ensureDay(addDays(cur,1)), c = { ...it, id:uid(), done:false }; if (nd.ord) c.o = nextO(nd); else delete c.o; nd.items.push(c); save(); render(true); toast("Reportée à demain"); }
+  else if (a === "day"){ const n = addDays(cur, +el.dataset.n); if (n >= S.start){ cur = n; reorder = false; render(); } }
+  else if (a === "gototoday"){ cur = t; reorder = false; render(); }
+  else if (a === "reorder"){ reorder = !reorder; render(true); }
+  else if (a === "resetorder"){ if (confirm("Revenir à l'ordre par défaut (par heure) pour aujourd'hui et les jours à venir ?")) resetOrder(); }
   else if (a === "week"){ weekAnchor = addDays(weekAnchor, 7*el.dataset.n); render(); }
   else if (a === "gotoweek"){ weekAnchor = mondayOf(t); render(); }
   else if (a === "wmode"){ weekMode = el.dataset.m; render(true); }
-  else if (a === "opendate"){ const d = el.dataset.d; if (d >= S.start){ cur = d; view = "today"; render(); scrollTo(0,0); } else toast("Avant le début du suivi"); }
+  else if (a === "opendate"){ const d = el.dataset.d; if (d >= S.start){ cur = d; view = "today"; reorder = false; render(); scrollTo(0,0); } else toast("Avant le début du suivi"); }
   else if (a === "range"){ range = el.dataset.r; selBar = null; render(true); }
   else if (a === "bar"){ selBar = +el.dataset.i; render(true); }
   else if (a === "rday"){ rDay = +el.dataset.i; render(true); }
@@ -440,6 +538,7 @@ window.Routine = {
   todayStr, ensureDay, stat, agg, streaks, toggleItem, col,
   goal: () => S.goal, start: () => S.start, habitCount: () => S.habits.length,
   render: () => render(true),
-  itemsOf: date => (S.days[date] ? S.days[date].items : [])
+  itemsOf: date => (S.days[date] ? S.days[date].items : []),
+  sortedItems: date => sortItems(S.days[date] ? S.days[date].items : [])
 };
 })();
