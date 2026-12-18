@@ -280,12 +280,11 @@ function openCat(id){
     <h2>${c?'Modifier la catégorie':'Nouvelle catégorie'}</h2>
     <label>Nom<input type="text" name="name" required maxlength="40" value="${esc(c?.name||'')}" placeholder="Ex : Finances"></label>
     <div><div style="font-size:12px;color:var(--mut);font-weight:600;margin-bottom:10px;text-transform:uppercase;letter-spacing:.06em">Icône</div>
-      <input type="hidden" name="emoji" value="${esc(c?.emoji||'')}">
-      <div class="quick emo-pick">${['🎯','💪','🚀','✨','📚','💰','🏠','🎨','✈️','🧠','❤️','🌱','🎓','💻','🎸','🍎'].map(e=>`<button type="button" data-emo="${e}" class="${c?.emoji===e?'sel':''}">${e}</button>`).join('')}<button type="button" data-emo="" class="${c?.emoji?'':'sel'}">Aucune</button></div></div>
+      <input type="hidden" name="emoji" value="${esc(c?.emoji||'')}"><div id="o-emo-host"></div></div>
     <div><div style="font-size:12px;color:var(--mut);font-weight:600;margin-bottom:10px;text-transform:uppercase;letter-spacing:.06em">Couleur</div><div class="swatches">${COLORS.map(k=>`<label><input type="radio" name="color" value="${k}" ${k===col?'checked':''}><span style="--sw:${k}"></span></label>`).join('')}</div></div>
     <div class="btns">${c?'<button type="button" class="dng" data-del>Supprimer</button>':''}<button type="button" data-close>Annuler</button><button class="pri" value="ok">${c?'Enregistrer':'Créer'}</button></div>`;
   f.dataset.id=id||'';
-  f.querySelectorAll('[data-emo]').forEach(b=>b.onclick=()=>{f.elements.emoji.value=b.dataset.emo;f.querySelectorAll('[data-emo]').forEach(x=>x.classList.toggle('sel',x===b))});
+  Hub.emojiField($('#o-emo-host'),{value:c?.emoji||'',onChange:v=>{f.elements.emoji.value=v}});
   f.querySelector('[data-close]').onclick=()=>$('#o-dCat').close();
   const del=f.querySelector('[data-del]');
   if(del)del.onclick=()=>{

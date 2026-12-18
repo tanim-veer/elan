@@ -90,6 +90,47 @@ function confetti(n=36,set=['🎉','✨','⭐','🎊','🔥','💛','💜','🩷
 const tt={alerts:0,timer:''};
 function setTitle(o){Object.assign(tt,o);document.title=(tt.timer?tt.timer+' · ':'')+(tt.alerts?`(${tt.alerts}) `:'')+'Élan'}
 
+/* ---------- sélecteur d'emoji : palette par thèmes + saisie libre (n'importe quel emoji ou texte court) ---------- */
+const EMOJI_GROUPS=[
+  ['⭐','Favoris','💧 🏃 🧘 📚 💪 🛏️ 🍎 💊 🧹 ☀️ 💻 🎸 ✍️ 🚿 🦷 🚶 🥗 📵 🧠 🌙 ⭐ ✅ 🎯 🔥'],
+  ['🏃','Sport','🏃 🏋️ 🚴 🏊 🧗 ⚽ 🏀 🎾 🏐 🏓 🥊 🤸 🧘 🚶 ⛹️ 🏄 🎿 🥋 🏸 ⛳ 🛹 🤾 🚣 🏇 🤼 🏹 🛼 🤽'],
+  ['💊','Santé','💊 💉 🩺 🦷 🧴 🧼 🚿 🛁 😴 🛏️ 💤 🫁 ❤️ 🩹 🧘 🥛 💧 🍵 🧠 👁️ 🦴 🌡️ 🫀 🪥 🧖 💆 🧬 🩸'],
+  ['🍎','Repas','🍎 🍌 🥗 🥦 🥕 🍳 🥑 🍞 🥛 ☕ 🍵 🍽️ 🍜 🍣 🥤 🍇 🍓 🍊 🥜 🧃 🍲 🥪 🍫 🧂 🍕 🍔 🍚 🫖'],
+  ['💻','Travail','💻 📚 ✍️ 📝 📖 🎓 📧 📞 🗂️ 📊 🧮 🔬 🖥️ ⌨️ 📅 ⏰ 🧾 💼 🗒️ 📌 🔍 💡 📈 🏢 🖊️ 📎 🧑‍💻 🗓️'],
+  ['🧹','Maison','🧹 🧺 🧽 🪣 🧼 🛒 🍽️ 🗑️ 🪴 🛠️ 🔧 🪟 🛏️ 🧸 🚪 🔑 🧯 💡 🪥 🧻 🚗 🔌 🐕 🐈 🧴 🪒 🧦 👕'],
+  ['🎸','Loisirs','🎸 🎹 🎧 🎮 🎨 🎬 📷 🧩 🎲 ♟️ 🎤 🪕 🥁 🎻 📺 🎭 🧵 🪡 🎣 🏕️ 🚲 📻 🎳 🎯 🎼 🎺 📸 🖌️'],
+  ['🌿','Nature','☀️ 🌙 ⭐ 🌈 🌿 🌱 🌸 🌻 🌳 🍃 🌊 ⛰️ 🔥 ❄️ ☔ 🌍 🦋 🐶 🐱 🐦 🌷 🍀 🌞 🌧️ 🌅 🌴 🐢 🦊'],
+  ['✈️','Sorties','✈️ 🚆 🚌 🧳 🗺️ 🏖️ 📍 👨‍👩‍👧 🤝 💬 📱 💌 🎁 🎂 🥳 👋 🫶 🙏 😊 😎 🤗 🏠 👥 🎉 🍻 💃 🕺'],
+  ['✅','Symboles','✅ ❌ ⭐ 🔥 💯 ⚡ 🎯 🏆 🥇 🎉 💎 🔔 ⏳ ⌛ 🔄 ➕ ➖ ❗ ❓ 💰 💸 🪙 🔒 🆕 🌟 💪 🚀 ♾️']
+].map(([i,n,l])=>({icon:i,name:n,list:l.split(' ')}));
+const cutGraphemes=(v,n)=>{
+  const a=window.Intl&&Intl.Segmenter?[...new Intl.Segmenter('fr',{granularity:'grapheme'}).segment(v)].map(s=>s.segment):Array.from(v);
+  return a.slice(0,n).join('');
+};
+/* host : élément à remplir ; onChange(valeur) appelé à chaque changement. Retourne {get,set}. */
+function emojiField(host,{value='',onChange=()=>{}}={}){
+  let cur=value,g=Math.max(0,EMOJI_GROUPS.findIndex(x=>x.list.includes(value)));
+  host.innerHTML=`<div class="ep">
+    <div class="ep-top"><span class="ep-prev" aria-hidden="true"></span><input class="ep-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Écris ou colle n'importe quel emoji…" aria-label="Emoji personnalisé"></div>
+    <div class="ep-tabs" role="tablist">${EMOJI_GROUPS.map((x,i)=>`<button type="button" role="tab" data-ep-g="${i}" title="${x.name}">${x.icon}</button>`).join('')}</div>
+    <div class="ep-grid"></div></div>`;
+  const prev=$('.ep-prev',host),inp=$('.ep-in',host),grid=$('.ep-grid',host);
+  const paint=()=>{
+    prev.textContent=cur||'•';
+    $$('.ep-tabs button',host).forEach((b,i)=>b.classList.toggle('on',i===g));
+    grid.innerHTML=EMOJI_GROUPS[g].list.map(e=>`<button type="button" data-ep-e="${e}" class="${e===cur?'on':''}">${e}</button>`).join('');
+  };
+  const set=v=>{cur=v;inp.value=v;paint();onChange(cur)};
+  inp.value=cur;
+  inp.addEventListener('input',()=>{const v=cutGraphemes(inp.value.trim(),3);cur=v;if(inp.value!==v&&!inp.value.endsWith(' '))inp.value=v;paint();onChange(cur)});
+  host.addEventListener('click',e=>{
+    const t=e.target.closest('[data-ep-g]');if(t){g=+t.dataset.epG;paint();return}
+    const b=e.target.closest('[data-ep-e]');if(b)set(b.dataset.epE);
+  });
+  paint();
+  return {get:()=>cur,set};
+}
+
 /* ---------- anneau de progression SVG ---------- */
 function ring({pct=0,size=120,stroke=12,c1='#ff5a36',c2='#ec4899',id='rg',track='var(--s-pip)'}){
   const r=(size-stroke)/2,C=2*Math.PI*r,off=C*(1-Math.max(0,Math.min(100,pct))/100),h=size/2;
@@ -177,7 +218,7 @@ $('#themeBtn').addEventListener('click',toggleTheme);
 const Hub={$,$$,pad,fmt,parse,addDays,dowOf,mondayOf,todayStr,esc,DN,DL,MN,MF,
   on,emit,changed,getStore,saveStore,setStore,
   theme:themePref,themeNow,setTheme,toggleTheme,
-  toast,confetti,setTitle,ring,
+  toast,confetti,setTitle,ring,emojiField,
   VIEWS,register,show,go,current:()=>current,viewFromHash,keepScroll,exportAll,
   importAll:()=>$('#hub-file').click(),_pending:null};
 window.Hub=Hub;

@@ -70,3 +70,17 @@ a{color:inherit;text-decoration:none}
 .hub-cf{position:fixed;top:-24px;z-index:99;pointer-events:none;animation:cf-fall 1.9s ease-in forwards}
 @keyframes cf-fall{to{transform:translateY(108vh) rotate(540deg);opacity:.2}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ----- sélecteur d'emoji (utilisé dans Routine et Objectifs) ----- */
+#views .ep{display:grid;gap:10px}
+#views .ep-top{display:flex;gap:10px;align-items:center}
+#views .ep-prev{flex:none;width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:1.7rem;background:color-mix(in srgb,var(--va) 14%,transparent);border:2px solid var(--va)}
+#views .ep-in{flex:1;min-width:0}
+#views .ep-tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+#views .ep-tabs::-webkit-scrollbar{display:none}
+#views .ep-tabs button{flex:none;width:38px;height:36px;border-radius:12px;font-size:1.1rem;opacity:.6;border:1px solid transparent}
+#views .ep-tabs button.on{opacity:1;background:color-mix(in srgb,var(--va) 14%,transparent);border-color:var(--va)}
+#views .ep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:5px;max-height:172px;overflow-y:auto;padding:2px}
+#views .ep-grid button{height:42px;border-radius:12px;font-size:1.35rem;background:var(--s-card);border:1px solid var(--s-line)}
+#views .ep-grid button:hover{border-color:var(--va)}
+#views .ep-grid button.on{border-color:var(--va);background:color-mix(in srgb,var(--va) 16%,transparent)}

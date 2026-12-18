@@ -18,7 +18,6 @@ const DN = ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
 const DL = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
 const MN = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const MF = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
-const EMOJIS = ["💧","🏃","🧘","📚","💪","🛏️","🍎","💊","🧹","☀️","💻","🎸","✍️","🚿","🦷","🚶","🥗","📵","🧠","🌙"];
 const ICONS = {
   today:'<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8 12.5l3 3 5-6"/></svg>',
   week:'<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="4"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
@@ -414,23 +413,21 @@ function taskSheet(opt = {}){
     <h3>${editing ? "Modifier l'habitude" : "Nouvelle tâche"}</h3>
     ${editing ? "" : `<div class="seg"><button type="button" data-m="once">Une seule fois</button><button type="button" data-m="rec">Chaque semaine</button></div>`}
     <div class="fld"><label>Nom</label><input type="text" id="tn" maxlength="70" value="${h?esc(h.name):""}" placeholder="Ex : Appeler le médecin" autocomplete="off"></div>
-    <div class="fld"><label>Icône</label>
-      <div class="emojis" id="emos"><button type="button" data-e="⭐">⭐</button>${EMOJIS.map(e=>`<button type="button" data-e="${e}">${e}</button>`).join("")}</div></div>
+    <div class="fld"><label>Icône <span class="mute" style="text-transform:none;letter-spacing:0;font-weight:500">· choisis ou écris le tien</span></label><div id="emo-host"></div></div>
     <div class="fld" id="f-once"><label>Date</label><input type="date" id="td" value="${date}" min="${S.start}"></div>
     <div class="fld" id="f-rec"><label>Jours de la semaine</label>${dayChips(days)}</div>
     <div class="fld"><label>Heure (facultatif)</label><input type="time" id="tt" value="${h?h.time||"":""}"></div>
     <div class="acts">${editing?`<button type="button" class="btn del" id="td-del" style="flex:0 0 auto">Supprimer</button>`:""}<button type="button" class="btn sec" id="t-c">Annuler</button><button type="button" class="btn acc" id="t-s">${editing?"Enregistrer":"Ajouter"}</button></div>`);
   let em = h ? h.em : "⭐";
-  const setEm = () => o.querySelectorAll("#emos button").forEach(b => b.classList.toggle("on", b.dataset.e === em));
   const setMode = () => {
     o.querySelectorAll(".seg button").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
     $("#f-once").style.display = mode === "once" ? "" : "none";
     $("#f-rec").style.display = mode === "rec" ? "" : "none";
   };
-  o.querySelectorAll("#emos button").forEach(b => b.onclick = () => { em = b.dataset.e; setEm(); });
+  Hub.emojiField($("#emo-host"), { value: em, onChange: v => { em = v; } });
   o.querySelectorAll(".seg button").forEach(b => b.onclick = () => { mode = b.dataset.m; setMode(); });
   o.querySelectorAll("#dchips .chip").forEach(b => b.onclick = () => b.classList.toggle("sel"));
-  setEm(); setMode();
+  setMode();
   $("#tn").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); $("#t-s").click(); } });
   $("#t-c").onclick = closeSheet;
   $("#t-s").onclick = () => {
